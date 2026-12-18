@@ -4,6 +4,13 @@ from scipy.cluster.hierarchy import linkage, cut_tree
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import silhouette_score, silhouette_samples
 from sklearn.decomposition import PCA
+import urllib.request
+import geopandas as gpd
+from shapely.geometry import box
+URL_HARTA_GISCO = [
+    "https://gisco-services.ec.europa.eu/distribution/v2/countries/geojson/CNTR_RG_20M_2024_4326.geojson",
+    "https://gisco-services.ec.europa.eu/distribution/v2/countries/geojson/CNTR_RG_20M_2020_4326.geojson"
+]
 
 
 def incarca_si_pregateste_date(cale_csv):
@@ -112,3 +119,39 @@ def compara_metode_ierarhice(Z, metode=("ward", "complete", "average"), ks=(2, 3
             scor = float(silhouette_score(Z, lab))
             rezultate.append({"Metoda": met, "k": k, "Silhouette_Global": scor})
     return pd.DataFrame(rezultate)
+
+def incarca_harta_europa(cale_geojson):
+    # Descarcam o singura data granita tarilor europene din serviciul oficial Eurostat GISCO
+    # si o salvam local in data_in/ pentru rulari rapide si offline ulterior.
+    if not cale_geojson.exists():
+        descarcat = False
+        for url in URL_HARTA_GISCO:
+            try:
+                print(f"Descarc harta Europei din Eurostat GISCO ({url.split('/')[-1]})...")
+                urllib.request.urlretrieve(url, cale_geojson)
+                descarcat = True
+                break
+            except Exception as err:
+                print(f"Nu am putut descarca de la {url}: {err}")
+        if not descarcat:
+            raise RuntimeError("Nu s-a putut descarca fisierul GeoJSON cu harta Europei.")
+
+    gdf = gpd.read_file(cale_geojson)
+
+    # Identificam coloana cu codul tarii (in Eurostat GISCO este CNTR_ID, identic cu Cod_Tara din CSV).
+    if "CNTR_ID" in gdf.columns:
+        gdf["Cod_Tara"] = gdf["CNTR_ID"].astype(str)
+    elif "ISO_A2" in gdf.columns:
+        gdf["Cod_Tara"] = gdf["ISO_A2"].astype(str)
+    gdf["Cod_Tara"] = gdf["Cod_Tara"].replace({"GR": "EL"})
+
+    # Decupam strict Europa continentala + Cipru + Malta (eliminam teritoriile de peste mari,
+    # precum Guyana Franceza sau Insulele Canare) si proiectam in EPSG:3035 (proiectia oficiala UE).
+    if gdf.crs is None:
+        gdf = gdf.set_crs(epsg=4326)
+    else:
+        gdf = gdf.to_crs(epsg=4326)
+
+    chenar_europa = box(-12.0, 34.0, 36.0, 71.5)
+    gdf_europa = gpd.clip(gdf, chenar_europa).to_crs(epsg=3035)
+    return gdf_europa

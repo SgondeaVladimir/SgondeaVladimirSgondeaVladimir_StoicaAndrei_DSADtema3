@@ -7,14 +7,16 @@ from functii import (
     calculeaza_prag_pentru_k,
     extrage_partitie,
     calculeaza_pca,
-    compara_metode_ierarhice
+    compara_metode_ierarhice,
+    incarca_harta_europa
 )
 from grafice import (
     grafic_elbow_diferente,
     grafic_dendrograma,
     grafic_silhouette,
     grafic_pca_clusteri,
-    grafic_histograme_clusteri
+    grafic_histograme_clusteri,
+    grafic_harta_clusteri
 )
 
 # Configurarea cailor catre fisierele proiectului
@@ -66,6 +68,8 @@ def main():
         ("alternativa", "Partitia Alternativa", k_alt, prag_alt)
     ]
 
+    gdf_europa = incarca_harta_europa(DATA_IN / "europa_gisco.geojson")
+
     for tag, titlu, k_val, prag_val in partitii_de_analizat:
         _, sil_global, df_part, profiluri, df_complet = extrage_partitie(df, Z, h, k_val, cols)
 
@@ -91,6 +95,10 @@ def main():
         grafic_histograme_clusteri(
             df_complet, cols, k_val, titlu,
             GRAPHICS / f"histograme_{tag}_k{k_val}.png"
+        )
+        grafic_harta_clusteri(
+            gdf_europa, df_part, k_val, titlu,
+            GRAPHICS / f"harta_clusteri_{tag}_k{k_val}.png"
         )
 
         # Afisare rezumat in consola

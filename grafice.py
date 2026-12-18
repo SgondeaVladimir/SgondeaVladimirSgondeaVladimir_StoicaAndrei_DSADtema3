@@ -1,6 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.cluster.hierarchy import dendrogram
+from matplotlib.patches import Patch
 
 PALETA = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
 
@@ -174,4 +175,91 @@ def grafic_histograme_clusteri(df_complet, cols, k, titlu_partitie, cale_salvare
     fig.suptitle(f"Distributia indicatorilor pe clusteri - {titlu_partitie} (k = {k})", fontsize=13)
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     fig.savefig(cale_salvare, dpi=160)
+    plt.close(fig)
+
+
+def grafic_harta_clusteri(gdf_europa, df_partitie, k, titlu_partitie, cale_salvare):
+    # Asociem geometriile tarilor cu etichetele de cluster din partitia curenta.
+    harta = gdf_europa.merge(df_partitie[["Cod_Tara", "Cluster"]], on="Cod_Tara", how="left")
+
+    fig, ax = plt.subplots(figsize=(10.5, 8.8))
+    ax.set_facecolor("#f2f6fa")
+
+    # Desenam statele non-UE pe fundal in gri deschis.
+    harta[harta["Cluster"].isna()].plot(
+        ax=ax,
+        color="#e6e9ec",
+        edgecolor="#b5bcc4",
+        linewidth=0.6
+    )
+
+    # Desenam fiecare cluster folosind aceeasi paleta de culori ca in restul graficelor.
+    elemente_legenda = []
+    for c in sorted(df_partitie["Cluster"].unique()):
+        culoare = PALETA[(c - 1) % len(PALETA)]
+        sub = harta[harta["Cluster"] == c]
+        sub.plot(
+            ax=ax,
+            color=culoare,
+            edgecolor="#ffffff",
+            linewidth=0.8
+        )
+        n_tari = int((df_partitie["Cluster"] == c).sum())
+        elemente_legenda.append(
+            Patch(facecolor=culoare, edgecolor="#333333", label=f"Cluster {c} (n = {n_tari})")
+        )
+
+    elemente_legenda.append(
+        Patch(facecolor="#e6e9ec", edgecolor="#b5bcc4", label="State non-UE")
+    )
+
+    # Adaugam codurile tarilor UE in centrul celui mai mare poligon al fiecarei tari.
+    eu_only = harta[harta["Cluster"].notna()]
+    for _, rand in eu_only.iterrows():
+        geom = rand.geometry
+        if geom is None or geom.is_empty:
+            continue
+        if geom.geom_type == "MultiPolygon":
+            geom = max(geom.geoms, key=lambda g: g.area)
+        pt = geom.representative_point()
+
+        # Pentru tarile foarte mici (Malta, Luxemburg), adaugam un punct colorat ca sa fie vizibile clar.
+        if rand["Cod_Tara"] in ("MT", "LU"):
+            c_idx = int(rand["Cluster"])
+            ax.scatter(
+                pt.x, pt.y,
+                color=PALETA[(c_idx - 1) % len(PALETA)],
+                s=75, edgecolors="#111111", linewidth=0.8, zorder=4
+            )
+
+        offset_y = -11 if rand["Cod_Tara"] == "MT" else 0
+        ax.annotate(
+            rand["Cod_Tara"],
+            xy=(pt.x, pt.y),
+            xytext=(0, offset_y),
+            textcoords="offset points",
+            ha="center",
+            va="center",
+            fontsize=7.2,
+            fontweight="bold",
+            color="#111111",
+            zorder=5,
+            bbox=dict(boxstyle="round,pad=0.14", facecolor="white", alpha=0.75, edgecolor="none")
+        )
+
+    ax.set_title(
+        f"Harta UE pe clusteri (Metoda Ward) - {titlu_partitie} (k = {k})",
+        fontsize=12.5,
+        fontweight="bold",
+        pad=12
+    )
+    ax.legend(handles=elemente_legenda, loc="upper left", frameon=True, facecolor="white", fontsize=9)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for spine in ax.spines.values():
+        spine.set_edgecolor("#cccccc")
+        spine.set_linewidth(0.8)
+
+    fig.tight_layout()
+    fig.savefig(cale_salvare, dpi=180)
     plt.close(fig)
